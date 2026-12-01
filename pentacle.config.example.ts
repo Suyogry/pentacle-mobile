@@ -37,6 +37,11 @@ export type PentacleConfig = {
   features?: {
     assistantRole?: string;
     assistantStreamId?: string;
+    // Optional native live voice. Setup credentials are entered on the phone,
+    // never placed in this build configuration. CarPlay also requires Apple's
+    // approved voice-based-conversation entitlement and iOS 26.4 or later.
+    voiceCompanion?: boolean;
+    carPlayVoice?: boolean;
   };
 };
 

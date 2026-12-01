@@ -69,6 +69,12 @@ setup. Give it the path to [AGENT_SETUP.md](AGENT_SETUP.md). That separate guide
 contains the full agent checklist. You may still need to complete provider
 login, Apple signing or a device trust/unlock prompt yourself.
 
+The optional [live voice companion and CarPlay source](docs/voice_companion.md)
+adds a separate voice conversation with the home assistant. It is disabled by
+default and requires the matching server adapter, provider API access and a new
+native build. CarPlay additionally requires Apple's entitlement and configured
+device qualification; source and JavaScript export checks do not establish those.
+
 ## Tabs and assistant home
 
 The tab bar is **Assistant · Personal · Dashboards · Settings** (using your assistant’s configured

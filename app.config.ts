@@ -110,6 +110,9 @@ export default function defineConfig(_context: ConfigContext): ExpoConfig {
     prodBuild.guardProductionExpoPublicEnv(process.env, 'Expo config production profile');
   }
   const config = validateConfig(loadLocalConfig());
+  if (config.features?.carPlayVoice === true && config.features?.voiceCompanion !== true) {
+    throw new Error('features.carPlayVoice requires features.voiceCompanion.');
+  }
   const buildNumber = computeBuildNumber();
   const harnessBuild = process.env.EXPO_PUBLIC_HARNESS === '1';
   const effectiveWsUrl = process.env.EXPO_PUBLIC_PENTACLE_WS_URL || config.backend.wsUrl;
@@ -132,8 +135,10 @@ export default function defineConfig(_context: ConfigContext): ExpoConfig {
       supportsTablet: true,
       bundleIdentifier: harnessBuild ? `${config.apple.bundleId}.harness` : config.apple.bundleId,
       buildNumber,
-      entitlements: {'aps-environment': config.apple.pushEnvironment || 'development'},
+      entitlements: {'aps-environment': config.apple.pushEnvironment || 'development',
+        ...(config.features?.carPlayVoice === true ? { 'com.apple.developer.carplay-voice-based-conversation': true } : {})},
       infoPlist: {
+        PentacleVoiceCompanionEnabled: config.features?.voiceCompanion === true,
         UIBackgroundModes: ['audio'],
         ITSAppUsesNonExemptEncryption: false,
         NSFaceIDUsageDescription: 'Pentacle uses Face ID to secure access to live machine sessions.',
@@ -158,7 +163,7 @@ export default function defineConfig(_context: ConfigContext): ExpoConfig {
       './plugins/withNativeCompilerPolicy',
       // AppDelegate mods run in reverse registration order: preserve harness
       // launch options first, then defer the bound factory to the scene.
-      './plugins/withSceneLifecycle',
+      ['./plugins/withSceneLifecycle', { carPlayVoice: config.features?.carPlayVoice === true }],
       './plugins/withHarnessLaunchUrl',
       'expo-router',
       'expo-updates',

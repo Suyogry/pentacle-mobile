@@ -44,6 +44,7 @@ _artifacts/
 
 # typescript
 *.tsbuildinfo
+**/.build/
 
 # generated native folders
 /ios

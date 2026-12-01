@@ -23,6 +23,12 @@ function extraConfig(): Record<string, unknown> {
   return (Constants.expoConfig?.extra || {}) as Record<string, unknown>;
 }
 
+export function voiceCompanionEnabled(): boolean {
+  const features = extraConfig().features;
+  return !!features && typeof features === 'object' && !Array.isArray(features)
+    && (features as Record<string, unknown>).voiceCompanion === true;
+}
+
 // Public default for the assistant composite's stream id. A private build sets
 // `features.assistantStreamId` to the id its daemon uses (README, "Assistant").
 export const DEFAULT_ASSISTANT_STREAM_ID = 'home:assistant';

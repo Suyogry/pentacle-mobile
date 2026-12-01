@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import { getBackendWsUrl } from '../config/local';
 import { getPentacleWsUrl, setPentacleAuthToken, setPentacleWsUrl } from '../services/pentacleStream';
 import { deletePentacleDeviceToken, getPentacleDeviceToken, setPentacleDeviceToken } from '../services/deviceCredentialStore';
+import { forgetLiveVoice } from '../services/liveVoice';
 
 const WS_URL_KEY = 'pentacle-stream-ws-url';
 
@@ -203,6 +204,7 @@ export default function usePentacleToken() {
         return;
       }
     }
+    if (snapshot.token && snapshot.token !== value) await forgetLiveVoice();
     writeGeneration += 1;
     await setPentacleDeviceToken(value);
     writeGeneration += 1;
@@ -211,6 +213,8 @@ export default function usePentacleToken() {
   }, []);
 
   const clearToken = useCallback(async () => {
+    // The separately paired voice surface must not remain active after signout.
+    await forgetLiveVoice();
     if (process.env.EXPO_PUBLIC_HARNESS === '1') {
       if (tokenHarness?.shouldDisablePentacleAuth()) {
         setPentacleAuthToken(null);
@@ -230,6 +234,7 @@ export default function usePentacleToken() {
 
   const setWsUrl = useCallback(async (value: string) => {
     const normalized = value.trim();
+    if ((normalized || getBackendWsUrl()) !== getPentacleWsUrl()) await forgetLiveVoice();
     writeGeneration += 1;
     if (!normalized) {
       const defaultWsUrl = getBackendWsUrl();

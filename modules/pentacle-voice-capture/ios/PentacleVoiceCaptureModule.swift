@@ -34,6 +34,7 @@ private final class VoiceCaptureExecutor: NSObject, AVAudioRecorderDelegate {
   private var activeSession = false
   private var lastAudioClockMs = 0.0
   private var installed = false
+  private var audioLeaseOwner: String?
 
   func getAdmission(_ id: String) -> Int { admissions.read() }
   func revokeAdmissions(_ id: String) { admissions.revoke() }
@@ -172,6 +173,7 @@ private final class VoiceCaptureExecutor: NSObject, AVAudioRecorderDelegate {
   }
 
   private func releaseSession() -> String? {
+    guard let owner = audioLeaseOwner, VoiceAudioLease.shared.owns(owner) else { return nil }
     activeSession = false
     var failed = false
     let session = AVAudioSession.sharedInstance()
@@ -189,6 +191,9 @@ private final class VoiceCaptureExecutor: NSObject, AVAudioRecorderDelegate {
       _ = execute(failure.actions)
     }
     publish()
+    if [.stopped, .discarded, .capped].contains(policy.state), let owner = audioLeaseOwner {
+      VoiceAudioLease.shared.release(owner); audioLeaseOwner = nil
+    }
     return result.error ?? executorError
   }
   private func execute(_ actions: [VoiceCapturePolicy.Action]) -> String? {
@@ -249,9 +254,22 @@ private final class VoiceCaptureExecutor: NSObject, AVAudioRecorderDelegate {
 
   func begin(_ kind: String, id: String, admission: Int, epoch: Int?, promise: Promise) {
     install()
+    var acquired = false
+    if audioLeaseOwner == nil {
+      guard kind == "start" else { promise.reject("resume_failed", "No retained recording owns audio."); return }
+      let owner = "retained:" + id
+      guard VoiceAudioLease.shared.acquire(owner) else {
+        promise.reject("audio_busy", "End the live voice conversation before recording a voice note."); return
+      }
+      audioLeaseOwner = owner
+      acquired = true
+    }
     var input = event(kind, id: id, admission: admission, epoch: epoch)
     environment(&input, generation: admissions.read())
     if let error = apply(input) {
+      if acquired, policy.state == .idle, let owner = audioLeaseOwner {
+        VoiceAudioLease.shared.release(owner); audioLeaseOwner = nil
+      }
       promise.reject(error, error); return
     }
     // Activation can synchronously deliver lifecycle notifications or block while

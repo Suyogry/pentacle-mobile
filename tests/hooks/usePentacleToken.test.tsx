@@ -16,6 +16,7 @@ function emitAppState(state: string) {
 }
 
 const mockSetPentacleAuthToken = jest.fn();
+const mockForgetLiveVoice = jest.fn(async () => {});
 const mockSetPentacleWsUrl = jest.fn();
 const mockGetPentacleWsUrl = jest.fn(() => 'ws://stored.example/ws');
 let mockBackendWsUrl = 'ws://default.example/ws';
@@ -45,6 +46,8 @@ jest.mock('react-native', () => {
 jest.mock('../../src/config/local', () => ({
   getBackendWsUrl: () => mockBackendWsUrl,
 }));
+
+jest.mock('../../src/services/liveVoice', () => ({ forgetLiveVoice: () => mockForgetLiveVoice() }));
 
 jest.mock('../../src/services/pentacleStream', () => ({
   getPentacleWsUrl: mockGetPentacleWsUrl,
@@ -545,4 +548,26 @@ test('a slower foreground read cannot overwrite a credential stored by enrollmen
   await act(async () => { release(); for (let i = 0; i < 20; i++) await Promise.resolve(); });
   expect(hook.result.current.token).toBe('enrolled-token');
   expect(mockSetPentacleAuthToken).toHaveBeenLastCalledWith('enrolled-token');
+});
+
+test('signout forgets the separately paired live voice credential before clearing device auth', async () => {
+  const useToken = loadHook();
+  keychain[DURABLE_KEY] = 'current-device';
+  const hook = renderHook(() => useToken());
+  await waitFor(() => expect(hook.result.current.token).toBe('current-device'));
+  await act(async () => { await hook.result.current.clearToken(); });
+  expect(mockForgetLiveVoice).toHaveBeenCalledTimes(1);
+  expect(hook.result.current.token).toBeNull();
+});
+
+test('changing identity or endpoint forgets live voice but refreshing the same identity does not', async () => {
+  const useToken = loadHook(); keychain[DURABLE_KEY] = 'current-device';
+  const hook = renderHook(() => useToken());
+  await waitFor(() => expect(hook.result.current.token).toBe('current-device'));
+  await act(async () => { await hook.result.current.setToken('current-device'); });
+  expect(mockForgetLiveVoice).not.toHaveBeenCalled();
+  await act(async () => { await hook.result.current.setToken('other-device'); });
+  expect(mockForgetLiveVoice).toHaveBeenCalledTimes(1);
+  await act(async () => { await hook.result.current.setWsUrl('wss://other.example.test'); });
+  expect(mockForgetLiveVoice).toHaveBeenCalledTimes(2);
 });

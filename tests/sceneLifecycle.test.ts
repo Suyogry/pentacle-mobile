@@ -68,6 +68,18 @@ test('runs after the unchanged harness AppDelegate mod in Expo reverse registrat
   expect(config.indexOf("'./plugins/withSceneLifecycle'")).toBeLessThan(config.indexOf("'./plugins/withHarnessLaunchUrl'"));
 });
 
+test('CarPlay opt-in preserves phone scene, survives prebuild, and removes only owned configuration on disable', () => {
+  const phone = scenePlugin.patchInfoPlist({ NSFaceIDUsageDescription: 'Keep Face ID' });
+  const enabled = scenePlugin.patchInfoPlist(phone, { carPlayVoice: true });
+  expect(enabled.UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication)
+    .toEqual(phone.UIApplicationSceneManifest.UISceneConfigurations.UIWindowSceneSessionRoleApplication);
+  expect(enabled.UIApplicationSceneManifest.UISceneConfigurations.CPTemplateApplicationSceneSessionRoleApplication)
+    .toEqual([{ UISceneClassName: 'CPTemplateApplicationScene', UISceneConfigurationName: 'Pentacle Voice', UISceneDelegateClassName: 'PentacleCarPlaySceneDelegate' }]);
+  expect(scenePlugin.patchInfoPlist(enabled, { carPlayVoice: true })).toEqual(enabled);
+  expect(scenePlugin.patchInfoPlist(enabled, { carPlayVoice: false })).toEqual(phone);
+  expect(enabled.NSFaceIDUsageDescription).toBe('Keep Face ID');
+});
+
 // UIKit compilation is proved by the simulator build. This host test executes
 // the generated Swift and real locked Expo notification manager/emitter with
 // explicit platform/factory/serialization boundaries, including a cold replay.

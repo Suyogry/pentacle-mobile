@@ -1,4 +1,5 @@
 import HeaderVoiceMic from '../../src/components/voice/HeaderVoiceMic';
+import LiveVoiceSettings from '../../src/components/voice/LiveVoiceSettings';
 import { useVoiceSurface } from '../../src/services/voicePresentation';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
@@ -137,6 +138,7 @@ export default function SettingsScreen() {
             Enroll this device from a Pentacle enrollment link. Once the device credential is stored, live machine status and stats will appear here.
           </Text>
         <AppVersionRow version={appIdentity.version} buildNumber={appIdentity.buildNumber} />
+        <LiveVoiceSettings />
         </View>
       </View>
     );

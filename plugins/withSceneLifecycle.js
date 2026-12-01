@@ -142,18 +142,32 @@ function patchAppDelegate(source) {
   return patched + SCENE_DELEGATE;
 }
 
-function patchInfoPlist(info) {
+function sceneManifest(carPlayVoice = false) {
+  const manifest = JSON.parse(JSON.stringify(SCENE_MANIFEST));
+  if (carPlayVoice) {
+    manifest.UISceneConfigurations.CPTemplateApplicationSceneSessionRoleApplication = [{
+      UISceneClassName: 'CPTemplateApplicationScene',
+      UISceneConfigurationName: 'Pentacle Voice',
+      UISceneDelegateClassName: 'PentacleCarPlaySceneDelegate',
+    }];
+  }
+  return manifest;
+}
+
+function patchInfoPlist(info, options = {}) {
+  const expected = sceneManifest(options.carPlayVoice === true);
+  const equal = require('node:util').isDeepStrictEqual;
   if (info.UIApplicationSceneManifest
     // Expo's plist reader uses null-prototype dictionaries. Compare plist
     // values, rather than rejecting the generated dictionary's prototype.
-    && !require('node:util').isDeepStrictEqual(
-      JSON.parse(JSON.stringify(info.UIApplicationSceneManifest)), SCENE_MANIFEST)) {
+    && ![sceneManifest(false), sceneManifest(true)].some(known => equal(
+      JSON.parse(JSON.stringify(info.UIApplicationSceneManifest)), known))) {
     throw new Error('SCENE_LIFECYCLE_MANIFEST: refusing a different scene configuration');
   }
-  return { ...info, UIApplicationSceneManifest: JSON.parse(JSON.stringify(SCENE_MANIFEST)) };
+  return { ...info, UIApplicationSceneManifest: expected };
 }
 
-function withSceneLifecycle(config) {
+function withSceneLifecycle(config, options = {}) {
   if (!require('expo/package.json').version.startsWith('54.')) {
     throw new Error('SCENE_LIFECYCLE_SDK: replace this adapter when upgrading Expo');
   }
@@ -164,7 +178,7 @@ function withSceneLifecycle(config) {
     return mod;
   });
   return withInfoPlist(delegate, mod => {
-    mod.modResults = patchInfoPlist(mod.modResults);
+    mod.modResults = patchInfoPlist(mod.modResults, options);
     return mod;
   });
 }
@@ -174,3 +188,4 @@ module.exports.patchAppDelegate = patchAppDelegate;
 module.exports.patchInfoPlist = patchInfoPlist;
 module.exports.SCENE_DELEGATE = SCENE_DELEGATE;
 module.exports.SCENE_MANIFEST = SCENE_MANIFEST;
+module.exports.sceneManifest = sceneManifest;
