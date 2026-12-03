@@ -11,6 +11,7 @@ import PentacleVoiceCapture
   static let changed = Notification.Name("PentacleLiveVoiceChanged")
   private var policy = LiveVoicePolicy()
   private let http = LiveVoiceHTTP()
+  private let continuations = LiveVoiceContinuationStore()
   private let leaseOwner = "live:" + UUID().uuidString
   private var factory: RTCPeerConnectionFactory?
   private var peer: RTCPeerConnection?
@@ -38,7 +39,9 @@ import PentacleVoiceCapture
   private var audioConfigured = false
   private var releasingAudio = false
   private var releaseDeadline: Task<Void, Never>?
-  private var suppressPlayback = false
+  private var playback = LiveVoicePlaybackFence()
+  private var stopRequestInFlight = false
+  private var queuedStopGeneration: Int?
 
   private override init() {
     super.init()
@@ -84,10 +87,17 @@ import PentacleVoiceCapture
     guard useTailnetIdentity || !token.isEmpty, token.utf8.count <= 4096, token.utf8.allSatisfy({ $0 > 32 && $0 < 127 }) else {
       throw LiveVoiceFailure.invalid_token
     }
-    end(); try LiveVoiceCredentials.save(origin: origin, token: token, useTailnetIdentity: useTailnetIdentity)
-    conversationID = nil; reason = nil; publish()
+    end()
+    // Explicit pairing retires the previous continuation before replacing the
+    // credential; ordinary audio End/Start never performs this reset.
+    continuations.resetPairing(); conversationID = nil
+    try LiveVoiceCredentials.save(origin: origin, token: token, useTailnetIdentity: useTailnetIdentity)
+    reason = nil; publish()
   }
-  func forget() throws { end(); try LiveVoiceCredentials.clear(); conversationID = nil; publish() }
+  func forget() throws {
+    end(); continuations.resetPairing(); conversationID = nil
+    try LiveVoiceCredentials.clear(); publish()
+  }
   func start() throws {
     guard enabled else { throw LiveVoiceFailure.disabled }
     guard !releasingAudio else { throw LiveVoiceFailure.audio_busy }
@@ -96,9 +106,8 @@ import PentacleVoiceCapture
     guard VoiceAudioLease.shared.acquire(leaseOwner) else { throw LiveVoiceFailure.audio_busy }
     guard let epoch = policy.begin() else { VoiceAudioLease.shared.release(leaseOwner); return }
     credential = configured; reason = nil; muted = false; backendConnected = false
-    updates = []; pendingDecision = NSNull(); started = false; suppressPlayback = false
-    let stored = UserDefaults.standard.string(forKey: conversationKey(configured.origin))
-    conversationID = stored.flatMap { LiveVoiceValidation.identifier($0) ? $0 : nil }
+    updates = []; pendingDecision = NSNull(); started = false; playback = LiveVoicePlaybackFence()
+    conversationID = continuations.load(origin: configured.origin)
     publish()
     deadline = Task { [weak self] in
       try? await Task.sleep(nanoseconds: 60_000_000_000)
@@ -136,18 +145,22 @@ import PentacleVoiceCapture
           throw LiveVoiceFailure.protocol_mismatch
         }
         self.conversationID = conversation
-        UserDefaults.standard.set(conversation, forKey: self.conversationKey(configured.origin))
+        self.continuations.remember(conversation, origin: configured.origin)
         try await self.setDescription(RTCSessionDescription(type: .answer, sdp: sdp), local: false, epoch: epoch)
         try self.check(epoch)
         _ = self.policy.transition(.connecting, epoch: epoch); self.publish()
         self.poll(id: id, epoch: epoch, credential: configured)
       } catch {
         guard self.policy.current(epoch) else { return }
+        if error as? LiveVoiceFailure == .conversation_unavailable {
+          self.continuations.clear(origin: configured.origin); self.conversationID = nil
+          // No provider/session retry here. The user explicitly starts a fresh
+          // conversation; accepted server work is neither cancelled nor replayed.
+        }
         self.end(.error, reason: (error as? LiveVoiceFailure)?.rawValue ?? "connection_failed")
       }
     }
   }
-  private func conversationKey(_ origin: URL) -> String { "pentacle.voice.conversation." + origin.absoluteString }
   private func check(_ epoch: Int) throws {
     guard policy.current(epoch), !Task.isCancelled, VoiceAudioLease.shared.owns(leaseOwner) else { throw LiveVoiceFailure.cancelled }
   }
@@ -246,8 +259,9 @@ import PentacleVoiceCapture
           self.backendConnected = status["backend_connected"] as? Bool == true
           self.pendingDecision = status["pending_decision"] ?? NSNull()
           self.updates = Array((status["updates"] as? [[String: Any]] ?? []).suffix(20))
-          if status["state"] as? String == "closed" { self.end(.closed); return }
-          if status["state"] as? String == "error" { self.end(.error, reason: "connection_failed"); return }
+          if let terminal = LiveVoicePolicy.terminalServerState(status["state"] as? String) {
+            self.end(terminal, reason: terminal == .closed ? nil : terminal == .interrupted ? "interrupted" : "connection_failed"); return
+          }
           self.publish()
           try await Task.sleep(nanoseconds: 2_000_000_000)
         } catch {
@@ -261,17 +275,37 @@ import PentacleVoiceCapture
     muted = value; microphone?.isEnabled = started && !value; publish()
   }
   func stopSpeaking() {
-    guard policy.active, let id = sessionID, let credential else { return }
-    suppressPlayback = true; speakers.forEach { $0.isEnabled = false }
+    guard policy.active, sessionID != nil else { return }
+    queuedStopGeneration = playback.stop(); speakers.forEach { $0.isEnabled = false }
+    drainStopControls()
+  }
+  private func drainStopControls() {
+    guard !stopRequestInFlight, policy.active, let control = queuedStopGeneration,
+      let id = sessionID, let credential else { return }
+    queuedStopGeneration = nil; stopRequestInFlight = true
     let epoch = policy.epoch
     Task { [weak self] in
-      do { _ = try await self?.http.request("/api/voice/v1/sessions/" + id + "/stop-speaking", method: "POST", body: ["request_id": UUID().uuidString.lowercased()], credential: credential) }
-      catch { guard let self, self.policy.current(epoch) else { return }; self.end(.error, reason: "server_unavailable") }
+      do {
+        guard let self else { return }
+        let result = try await self.http.request("/api/voice/v1/sessions/" + id + "/stop-speaking", method: "POST", body: ["request_id": UUID().uuidString.lowercased()], credential: credential)
+        guard self.policy.current(epoch) else { return }
+        guard let serverEpoch = result["playback_epoch"] as? Int, serverEpoch >= 0 else { throw LiveVoiceFailure.protocol_mismatch }
+        if self.playback.acknowledge(generation: control, epoch: serverEpoch) {
+          self.speakers.forEach { $0.isEnabled = !self.playback.suppressed }
+        }
+      }
+      catch {
+        guard let self, self.policy.current(epoch) else { return }
+        self.end(.error, reason: (error as? LiveVoiceFailure)?.rawValue ?? "server_unavailable"); return
+      }
+      guard let self, self.policy.current(epoch) else { return }
+      self.stopRequestInFlight = false; self.drainStopControls()
     }
   }
   func end(_ state: LiveVoicePolicy.State = .closed, reason: String? = nil) {
     let id = sessionID; let originalCredential = credential
     policy.end(state); self.reason = reason; started = false
+    stopRequestInFlight = false; queuedStopGeneration = nil
     startTask?.cancel(); startTask = nil; pollTask?.cancel(); pollTask = nil
     deadline?.cancel(); deadline = nil
     connectivityDeadline?.cancel(); connectivityDeadline = nil
@@ -354,8 +388,11 @@ import PentacleVoiceCapture
       _ = policy.transition(.speaking, epoch: epoch)
     } else if type == "output_audio_buffer.stopped" || type == "output_audio_buffer.cleared" {
       _ = policy.transition(.listening, epoch: epoch)
-    } else if type == "response.created", suppressPlayback {
-      suppressPlayback = false; speakers.forEach { $0.isEnabled = true }
+    } else if type == "response.created", playback.suppressed {
+      let response = event["response"] as? [String: Any]
+      let metadata = response?["metadata"] as? [String: Any]
+      playback.observeResponse(epoch: metadata?["voice_playback_epoch"] as? String)
+      speakers.forEach { $0.isEnabled = !playback.suppressed }
     } else if type == "error" {
       // Realtime errors can be recoverable (for example cancelling an already
       // ended response). The home controller owns fatal provider health.
@@ -380,7 +417,7 @@ import PentacleVoiceCapture
   nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd stream: RTCMediaStream) {
     Task { @MainActor [weak self] in
       guard let self, peerConnection === self.peer else { return }
-      self.speakers.append(contentsOf: stream.audioTracks); stream.audioTracks.forEach { $0.isEnabled = !self.suppressPlayback }
+      self.speakers.append(contentsOf: stream.audioTracks); stream.audioTracks.forEach { $0.isEnabled = !self.playback.suppressed }
     }
   }
   nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didRemove stream: RTCMediaStream) {}
@@ -421,7 +458,7 @@ import PentacleVoiceCapture
   nonisolated func peerConnection(_ peerConnection: RTCPeerConnection, didAdd rtpReceiver: RTCRtpReceiver, streams: [RTCMediaStream]) {
     Task { @MainActor [weak self] in
       guard let self, peerConnection === self.peer, let track = rtpReceiver.track as? RTCAudioTrack else { return }
-      self.speakers.append(track); track.isEnabled = !self.suppressPlayback
+      self.speakers.append(track); track.isEnabled = !self.playback.suppressed
     }
   }
 }

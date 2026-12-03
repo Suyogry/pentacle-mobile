@@ -1,13 +1,14 @@
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import LiveVoiceSettings from '../src/components/voice/LiveVoiceSettings';
 
 let mockEnabled = true;
+let mockReceive = (_state: unknown) => {};
 const mockState = { protocol: 1, epoch: 0, enabled: true, configured: false, origin: null, auth_mode: null, state: 'idle', muted: false,
   backend_connected: false, reason: null, session_id: null, conversation_id: null, updates: [], pending_decision: null };
 const mockNative = {
   getState: jest.fn(async () => mockState),
-  addListener: jest.fn(() => ({ remove: jest.fn() })),
+  addListener: jest.fn((_name: string, listener: (state: unknown) => void) => { mockReceive = listener; return { remove: jest.fn() }; }),
   configure: jest.fn(async () => ({ ...mockState, epoch: 1, configured: true, origin: 'https://home.example.test' })),
   start: jest.fn(async () => ({ ...mockState, epoch: 2, configured: true, state: 'connecting' })),
   end: jest.fn(async () => ({ ...mockState, epoch: 3, configured: true, state: 'closed' })),
@@ -33,6 +34,13 @@ test('optional setup is explicit, clears token input, and ending does not requir
   await waitFor(() => expect(ui.getByText('End conversation')).toBeTruthy());
   fireEvent.press(ui.getByText('End conversation'));
   await waitFor(() => expect(ui.getByText('Start conversation')).toBeTruthy());
+  act(() => mockReceive({ ...mockState, epoch: 4, configured: true, state: 'error', reason: 'conversation_unavailable' }));
+  expect(ui.getByText('Start new conversation')).toBeTruthy();
+  expect(ui.getByText(/accepted tasks keep running/)).toBeTruthy();
+  expect(mockNative.start).toHaveBeenCalledTimes(1);
+  mockNative.start.mockResolvedValueOnce({ ...mockState, epoch: 5, configured: true, state: 'connecting' });
+  fireEvent.press(ui.getByText('Start new conversation'));
+  await waitFor(() => expect(mockNative.start).toHaveBeenCalledTimes(2));
   ui.unmount();
   // Screen unmount has no end side effect: explicit control owns teardown.
   expect(mockNative.end).toHaveBeenCalledTimes(1);

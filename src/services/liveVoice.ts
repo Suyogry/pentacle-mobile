@@ -55,6 +55,7 @@ const errorMessages: Record<string, string> = {
   unauthorized: 'Check the web login token and the server’s native voice access settings.',
   server_not_ready: 'Check that the home server, voice provider, and persistent assistant are ready.',
   server_unavailable: 'Check Tailscale and your home server connection, then start again.',
+  conversation_unavailable: 'This conversation is unavailable for this sign-in. Start a new conversation; accepted tasks keep running on your server.',
   protocol_mismatch: 'Update the phone and server to matching voice protocol versions.',
   connection_failed: 'The conversation disconnected. Work continues on the server; start again to reconnect.',
   connection_timeout: 'The connection timed out. Check the home server and network, then start again.',

@@ -56,7 +56,7 @@ function EnabledLiveVoiceSettings() {
       {active && !state.backend_connected ? ' · checking home assistant' : ''}
     </Text>
     <View style={styles.actions}>
-      {!active ? <Action text="Start conversation" disabled={busy || !state.configured} onPress={() => void run(() => liveVoice.start())} /> : <>
+      {!active ? <Action text={state.reason === 'conversation_unavailable' ? 'Start new conversation' : 'Start conversation'} disabled={busy || !state.configured} onPress={() => void run(() => liveVoice.start())} /> : <>
         <Action text={state.muted ? 'Unmute mic' : 'Mute mic'} disabled={busy} onPress={() => void run(() => liveVoice.setMuted(!state.muted))} />
         <Action text="Stop speaking" disabled={busy} onPress={() => void run(() => liveVoice.stopSpeaking())} />
         <Action text="End conversation" disabled={busy} onPress={() => void run(() => liveVoice.end())} />

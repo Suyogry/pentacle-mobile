@@ -77,6 +77,10 @@ Mute disables the phone's outgoing microphone track. Stop speaking suppresses
 playback and asks the server to cancel/clear only the spoken response. End closes
 WebRTC and the provider session; it does not cancel work already accepted by the
 assistant. Task cancellation is a separate spoken request with a server receipt.
+Playback stays suppressed until the current Stop control is acknowledged and a
+new server-issued response carries its acknowledged playback epoch. Delayed old
+response events and stale acknowledgements cannot undo Stop. The phone sends at
+most one Stop request at a time and coalesces any later pending Stop control.
 
 Calls, loss of the current audio device, media reset, failed transport/data-channel loss,
 or a CarPlay disconnection end the current audio session. There is no automatic
@@ -84,14 +88,26 @@ microphone restart. A transient ICE disconnect gets five seconds to recover the
 same connection/audio session; a longer outage ends it. Explicitly start again
 when ready. The server conversation
 ID is retained, but accepted task messages are never resubmitted by this client.
+Explicit Save setup, Forget setup, signout or an enrolled identity/endpoint
+change retires stored continuation IDs before changing the pairing. This includes
+older origin-only entries, so a different token or Tailscale identity cannot
+inherit an earlier owner's conversation. Ordinary End/Start keeps the same
+pairing's continuation. If the server reports that the conversation is unavailable,
+audio ends and the UI offers Start new conversation. Only that explicit action
+creates a fresh conversation; there is no automatic provider retry or command
+replay, and previously accepted server tasks keep running.
 A server status refresh that fails ends the audio session with an actionable
 error. Server idle/absolute limits bound orphaned provider resources if closure
 cannot be delivered over the network.
+The persisted server state `interrupted` is terminal too, including after a home
+server restart; the phone ends its microphone/peer and requires explicit Start.
 
 The native voice manager exclusively leases the process audio session. Finish or
 discard an existing retained recording before starting live voice. End live voice
 before recording a voice note. A paused note keeps its lease until stop/discard.
 Stale cleanup cannot deactivate a newer owner's audio session.
+An interrupted voice note retains its diagnostic state after finalization, but
+releases audio ownership; a paused, resumable note continues to hold its lease.
 The native owner retains its lease while WebRTC asynchronously deactivates.
 If shutdown cannot establish quiescence, new audio admissions stay blocked and
 the UI reports the problem rather than treating a timeout as permission to steal
@@ -119,12 +135,16 @@ this marker alone grants no access. Responses and requests are bounded.
 | `GET /status` | Protocol 1, enabled/ready/reason, backend/assistant availability, provider/model |
 | `POST /sessions` | Stable UUID request ID, SDP, optional prior conversation UUID → session UUID, conversation UUID, SDP answer and ISO expiry |
 | `GET /sessions/:id` | Session/conversation identity, state, backend readiness, bounded updates, pending decision and expiry |
-| `POST /sessions/:id/stop-speaking` | UUID request ID; spoken-response control only |
+| `POST /sessions/:id/stop-speaking` | UUID request ID → numeric `playback_epoch`; spoken-response control only |
 | `POST /sessions/:id/close` | UUID request ID; end audio only |
 
 The provider data channel is observation-only. The home server's sideband owns
 final-ASR/audio-item correlation, response creation, dispatch and permission
 decisions. Neither UI nor provider fields can choose arbitrary daemon verbs.
+Server-created response metadata carries `voice_playback_epoch` as a decimal
+string; the native playback fence joins that metadata with the acknowledged Stop
+epoch. A server without this acknowledgement field cannot resume playback after
+Stop and needs updating.
 
 ## Checks
 

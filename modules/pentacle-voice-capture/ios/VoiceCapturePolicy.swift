@@ -10,6 +10,10 @@ public struct VoiceCapturePolicy {
   public enum State: String, Codable { case idle, starting, recording, paused, stopped, discarded, interrupted, capped }
   public enum Action: String, Codable { case prepare, activateSession, record, pause, stop, releaseSession }
 
+  /// Interrupted is a terminal recorder reset, even when stop preserves that
+  /// diagnostic state. Only resumable/live capture retains the process lease.
+  public var retainsAudioLease: Bool { [.starting, .recording, .paused].contains(state) }
+
   public struct Event: Codable {
     public var type: String
     public var nowMs: Double

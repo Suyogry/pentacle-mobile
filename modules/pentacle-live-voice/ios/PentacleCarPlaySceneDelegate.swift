@@ -21,7 +21,8 @@ import UIKit
     let snapshot = session.snapshot()
     let configured = snapshot["configured"] as? Bool == true
     let trouble = setupError ?? (snapshot["reason"] is String ? "Check the home server or open Pentacle on your iPhone." : nil)
-    let start = CPListItem(text: configured ? "Talk to Pentacle" : "Set up voice on your iPhone", detailText: trouble)
+    let unavailable = snapshot["reason"] as? String == "conversation_unavailable"
+    let start = CPListItem(text: configured ? (unavailable ? "Start a new conversation" : "Talk to Pentacle") : "Set up voice on your iPhone", detailText: unavailable ? "Your accepted tasks keep running." : trouble)
     start.isEnabled = configured && session.enabled && (snapshot["audio_releasing"] as? Bool != true)
     start.handler = { [weak self] _, completion in
       defer { completion() }

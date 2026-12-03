@@ -53,6 +53,9 @@ answer["protocol"] = 1; answer["sdp"] = "v=0" + String(repeating: "x", count: 65
 require(!LiveVoiceValidation.sessionAnswer(answer, now: now), "oversized SDP refused")
 print("LIVE_VOICE_POLICY_PASS")
 try exerciseVoiceHTTPBoundary()
+exerciseVoiceContinuationOwnership()
+exerciseVoicePlaybackAndTermination()
+exerciseInterruptedCaptureLease()
 if CommandLine.arguments.count > 1 {
   let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
   let value = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
@@ -64,6 +67,7 @@ try {
   fs.writeFileSync(path.join(temp, 'main.swift'), main);
   const sources = [
     path.join(root, 'modules/pentacle-voice-capture/ios/VoiceAudioLease.swift'),
+    path.join(root, 'modules/pentacle-voice-capture/ios/VoiceCapturePolicy.swift'),
     path.join(root, 'modules/pentacle-live-voice/ios/LiveVoicePolicy.swift'),
     path.join(root, 'modules/pentacle-live-voice/ios/LiveVoiceCredentials.swift'),
     path.join(root, 'modules/pentacle-live-voice/tests/HTTPBoundaryHarness.swift'),

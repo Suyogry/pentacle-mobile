@@ -19,6 +19,32 @@ final class LiveVoicePolicyTests: XCTestCase {
     XCTAssertTrue(policy.transition(.connecting, epoch: second))
     policy.end(); XCTAssertFalse(policy.transition(.speaking, epoch: second))
   }
+  func testPairingRetiresPersistedContinuationButAudioEndKeepsIt() {
+    let suite = "pentacle.live-voice-test." + UUID().uuidString
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let store = LiveVoiceContinuationStore(defaults: defaults)
+    let origin = URL(string: "https://home.example.test")!
+    let conversation = UUID().uuidString
+    XCTAssertTrue(store.remember(conversation, origin: origin))
+    var audio = LiveVoicePolicy(); _ = audio.begin(); audio.end()
+    XCTAssertEqual(store.load(origin: origin), conversation)
+    store.resetPairing()
+    XCTAssertNil(LiveVoiceContinuationStore(defaults: UserDefaults(suiteName: suite)!).load(origin: origin))
+  }
+  func testOldResponsesAndAcknowledgementsCannotUndoStopSpeaking() {
+    var fence = LiveVoicePlaybackFence()
+    let control = fence.stop(); fence.observeResponse(epoch: "0")
+    XCTAssertTrue(fence.suppressed)
+    XCTAssertTrue(fence.acknowledge(generation: control, epoch: 1))
+    XCTAssertTrue(fence.suppressed)
+    fence.observeResponse(epoch: "1"); XCTAssertFalse(fence.suppressed)
+    let old = fence.stop(); let current = fence.stop(); fence.observeResponse(epoch: "3")
+    XCTAssertFalse(fence.acknowledge(generation: old, epoch: 2)); XCTAssertTrue(fence.suppressed)
+    XCTAssertTrue(fence.acknowledge(generation: current, epoch: 3)); XCTAssertFalse(fence.suppressed)
+    XCTAssertEqual(LiveVoicePolicy.terminalServerState("interrupted"), .interrupted)
+    XCTAssertNil(LiveVoicePolicy.terminalServerState("listening"))
+  }
   func testExpiredMalformedOrCrossProtocolAnswersNeverOpenAudio() {
     let now = Date(timeIntervalSince1970: 1000)
     var answer: [String: Any] = ["protocol": 1, "session_id": UUID().uuidString, "conversation_id": UUID().uuidString,

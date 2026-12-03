@@ -23,4 +23,16 @@ final class VoiceAudioLeaseTests: XCTestCase {
     XCTAssertEqual(winners.count, 1)
     XCTAssertFalse(lease.acquire(""))
   }
+  func testInterruptedFinalizationReleasesLeaseWhilePausedCaptureRetainsIt() {
+    let lease = VoiceAudioLease(); XCTAssertTrue(lease.acquire("retained"))
+    var capture = VoiceCapturePolicy()
+    _ = capture.handle(.init("start", recordingId: "take", admission: 0))
+    var ready = VoiceCapturePolicy.Event("startReady"); ready.sessionActive = true
+    _ = capture.handle(ready); _ = capture.handle(.init("pause", recordingId: "take"))
+    XCTAssertTrue(capture.retainsAudioLease); XCTAssertFalse(lease.acquire("live"))
+    _ = capture.handle(.init("mediaReset")); _ = capture.handle(.init("stop", recordingId: "take"))
+    XCTAssertEqual(capture.state, .interrupted); XCTAssertFalse(capture.retainsAudioLease)
+    if !capture.retainsAudioLease { lease.release("retained") }
+    XCTAssertTrue(lease.acquire("live"))
+  }
 }

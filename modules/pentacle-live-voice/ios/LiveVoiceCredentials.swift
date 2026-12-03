@@ -10,7 +10,7 @@ struct LiveVoiceCredential {
 enum LiveVoiceFailure: String, Error, LocalizedError {
   case disabled, setup_required, invalid_origin, invalid_token, keychain_unavailable,
        foreground_required, microphone_denied, audio_busy, audio_failed,
-       server_unavailable, unauthorized, server_not_ready, protocol_mismatch,
+       server_unavailable, unauthorized, server_not_ready, protocol_mismatch, conversation_unavailable,
        connection_failed, connection_timeout, interrupted, cancelled
   var errorDescription: String? { rawValue }
 }
@@ -86,14 +86,18 @@ final class LiveVoiceHTTP: NSObject, URLSessionTaskDelegate {
     defer { bytes.task.cancel() }
     guard let response = response as? HTTPURLResponse else { throw LiveVoiceFailure.server_unavailable }
     if response.statusCode == 401 || response.statusCode == 403 { throw LiveVoiceFailure.unauthorized }
-    guard response.statusCode >= 200 && response.statusCode < 300 else { throw LiveVoiceFailure.server_unavailable }
     guard response.expectedContentLength <= 524288 else { throw LiveVoiceFailure.protocol_mismatch }
     var data = Data()
     for try await byte in bytes {
       guard data.count < 524288 else { throw LiveVoiceFailure.protocol_mismatch }
       data.append(byte)
     }
-    guard let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+    let result = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    if response.statusCode == 404, result?["error"] as? String == "voice_conversation_unavailable" {
+      throw LiveVoiceFailure.conversation_unavailable
+    }
+    guard response.statusCode >= 200 && response.statusCode < 300 else { throw LiveVoiceFailure.server_unavailable }
+    guard let result else {
       throw LiveVoiceFailure.protocol_mismatch
     }
     return result

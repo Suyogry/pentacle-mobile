@@ -2,6 +2,10 @@ import defineConfig from '../app.config';
 import type { ConfigContext } from 'expo/config';
 
 let mockFeatures: Record<string, unknown> | undefined;
+// Jest transforms this explicitly mocked TypeScript config itself. Registering
+// Sucrase's process-wide require hook conflicts with a fresh Jest transform
+// cache; the separate Expo export gate exercises the real config loader.
+jest.mock('sucrase/register/ts', () => ({}));
 jest.mock('../pentacle.config.local.ts', () => ({
   __esModule: true,
   get default() { return { apple: { bundleId: 'com.example.pentacle', androidPackage: 'com.example.pentacle', easProjectId: 'synthetic' },

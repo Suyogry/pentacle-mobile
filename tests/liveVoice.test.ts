@@ -53,3 +53,10 @@ test('unknown native error text is redacted', () => {
   expect(liveVoiceError(new Error('private-token https://private.test'))).not.toMatch(/private-token|private\.test/);
   expect(liveVoiceError('audio_busy')).toContain('recording');
 });
+test('an unavailable conversation is actionable without an automatic retry', async () => {
+  const { controller, native } = fixture();
+  native.start.mockRejectedValueOnce(new Error('conversation_unavailable'));
+  await expect(controller.start()).rejects.toThrow('conversation_unavailable');
+  expect(native.start).toHaveBeenCalledTimes(1);
+  expect(liveVoiceError('conversation_unavailable')).toContain('Start a new conversation');
+});
