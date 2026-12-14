@@ -10,9 +10,17 @@ consent retain their existing behavior. Public builds leave live voice off.
 
 The source includes native audio-only WebRTC, a native app-owned session manager,
 an authenticated HTTPS client, separate Keychain setup, phone controls and a
-CarPlay scene. It uses the server's `openai-realtime` adapter with server-owned
-response creation and tool dispatch. It does not send provider tool outputs or
-interpret speech as shell commands on the phone.
+CarPlay scene. The phone's audio goes to the home server's voice media worker,
+not to a provider. The server chooses where speech is recognized and
+synthesized (a local speech service, such as one on a Mac, or a cloud provider),
+runs the conversation model (OpenAI, or the Claude or Codex CLI), and owns
+response creation and tool dispatch. The phone does not run tools or interpret
+speech as shell commands.
+
+How the companion converses is decided on the server: answering from memory,
+reading back every action before it is sent, letting short acknowledgements
+such as "mhm" pass while it speaks, and repair. A server upgrade changes this
+behavior without a phone update. See the home server's voice companion guide.
 
 Portable checks exercise the actual Swift origin/session/epoch/audio-lease
 policies and Foundation HTTP boundary, TS controller and settings component,
@@ -31,7 +39,8 @@ interruptibility, latency and cost require provider access and listening tests.
 
 1. Prepare the home web host's optional voice companion using its documentation.
    It must have an authenticated daemon connection, a configured persistent
-   assistant, private provider credentials and a private canonical HTTPS origin.
+   assistant, ready speech and reasoning routes (provider credentials only when
+   a route uses a cloud provider) and a private canonical HTTPS origin.
    Keep access private, for example through Tailscale Serve. Do not expose the
    room microphone server to the phone.
 2. In gitignored `pentacle.config.local.ts`, add
@@ -57,8 +66,9 @@ interruptibility, latency and cost require provider access and listening tests.
 6. Save setup, then explicitly select Start conversation. Grant microphone access
    on the unlocked phone. Pairing and permission setup must finish before driving.
 
-Audio goes to the configured cloud voice provider and incurs API charges.
-Provider and daemon credentials stay on the home server. The voice web token is
+Audio goes to the home server, which may pass it to a cloud provider and incur
+API charges, depending on its speech and reasoning routes. Provider and daemon
+credentials stay on the home server. The voice web token is
 stored separately on this phone with `AfterFirstUnlockThisDeviceOnly`; setup does
 not weaken the existing Face ID consent key or expose a token getter to JS.
 Saving clears the token input. Forget setup removes the native credential;
@@ -138,7 +148,7 @@ this marker alone grants no access. Responses and requests are bounded.
 | `POST /sessions/:id/stop-speaking` | UUID request ID → numeric `playback_epoch`; spoken-response control only |
 | `POST /sessions/:id/close` | UUID request ID; end audio only |
 
-The provider data channel is observation-only. The home server's sideband owns
+The `oai-events` data channel is observation-only. The home server's sideband owns
 final-ASR/audio-item correlation, response creation, dispatch and permission
 decisions. Neither UI nor provider fields can choose arbitrary daemon verbs.
 Server-created response metadata carries `voice_playback_epoch` as a decimal
@@ -160,8 +170,13 @@ With XCTest available, also run `swift test --package-path
 modules/pentacle-voice-capture` and `swift test --package-path
 modules/pentacle-live-voice`. The portable runner uses the actual Foundation Swift
 sources and a fixture URLSession transport; it does not replace native tests.
-Set `PENTACLE_VOICE_SESSION_FIXTURE` to a synthetic server session-answer JSON
-file to check the same native validator against the server's actual contract.
+The runner also checks the native status, session-answer, session-read,
+Stop acknowledgement and data-channel event validation against
+`modules/pentacle-live-voice/tests/server_contract.json`. That file is a synthetic
+capture of the home server's native routes, with identifiers and expiry
+replaced. Refresh it from a new capture when the server's voice contract
+changes. Set `PENTACLE_VOICE_SESSION_FIXTURE` to another synthetic session-answer
+JSON file to check that file as well.
 Follow the native release matrix for a configured Release artifact, then test
 locked-phone start, interruptions, routes, incoming calls/navigation, denied mic,
 cellular transitions, reconnect without duplicate work, and wired/wireless CarPlay.

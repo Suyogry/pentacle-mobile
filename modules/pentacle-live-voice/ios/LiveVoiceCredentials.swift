@@ -15,6 +15,23 @@ enum LiveVoiceFailure: String, Error, LocalizedError {
   var errorDescription: String? { rawValue }
 }
 
+/// Server response checks the session applies, kept free of WebRTC so the
+/// portable runner can check them against a captured server contract.
+extension LiveVoiceValidation {
+  static func requireReady(_ status: [String: Any]) throws {
+    guard status["protocol"] as? Int == 1 else { throw LiveVoiceFailure.protocol_mismatch }
+    guard status["enabled"] as? Bool == true, status["ready"] as? Bool == true else { throw LiveVoiceFailure.server_not_ready }
+  }
+  static func requireSession(_ status: [String: Any], id: String, conversation: String?) throws {
+    guard status["session_id"] as? String == id,
+      status["conversation_id"] as? String == conversation else { throw LiveVoiceFailure.protocol_mismatch }
+  }
+  static func stopEpoch(_ result: [String: Any]) throws -> Int {
+    guard let epoch = result["playback_epoch"] as? Int, epoch >= 0 else { throw LiveVoiceFailure.protocol_mismatch }
+    return epoch
+  }
+}
+
 enum LiveVoiceCredentials {
   private static var service: String { (Bundle.main.bundleIdentifier ?? "pentacle") + ".voice-host" }
   private static var query: [String: Any] {

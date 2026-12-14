@@ -1,0 +1,69 @@
+{
+  "_comment": "Synthetic responses captured from the home server voice routes (native client mode), identifiers and expiry replaced. Refresh with a new capture when the server contract changes.",
+  "status": {
+    "protocol": 1,
+    "enabled": true,
+    "ready": true,
+    "reason": null,
+    "backend_connected": true,
+    "assistant_available": true
+  },
+  "session": {
+    "protocol": 1,
+    "session_id": "11111111-2222-4333-8444-555555555555",
+    "conversation_id": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+    "sdp": "v=0\r\nfixture-answer",
+    "expires_at": "2099-01-01T00:30:00.000Z"
+  },
+  "read": {
+    "session_id": "11111111-2222-4333-8444-555555555555",
+    "conversation_id": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+    "state": "listening",
+    "reason": null,
+    "expires_at": "2099-01-01T00:30:00.000Z",
+    "backend_connected": true,
+    "assistant_available": true,
+    "pending_decision": null,
+    "updates": []
+  },
+  "stop": {
+    "state": "speech_stopped",
+    "work_continues": true,
+    "playback_epoch": 1
+  },
+  "close": {
+    "state": "closed",
+    "reason": "operator_ended",
+    "work_continues": true
+  },
+  "read_after_close": {
+    "session_id": "11111111-2222-4333-8444-555555555555",
+    "conversation_id": "66666666-7777-4888-9999-aaaaaaaaaaaa",
+    "state": "closed",
+    "reason": "operator_ended",
+    "expires_at": "2099-01-01T00:30:00.000Z",
+    "backend_connected": true,
+    "assistant_available": true,
+    "pending_decision": null,
+    "updates": []
+  },
+  "response_created": {
+    "type": "response.created",
+    "response": {
+      "id": "reply_fixture",
+      "metadata": {
+        "voice_turn": "reply_fixture",
+        "voice_playback_epoch": "0"
+      }
+    }
+  },
+  "event_types": [
+    "session.updated",
+    "input_audio_buffer.speech_started",
+    "conversation.item.input_audio_transcription.completed",
+    "response.output_text.done",
+    "response.created",
+    "output_audio_buffer.started",
+    "output_audio_buffer.stopped"
+  ]
+}

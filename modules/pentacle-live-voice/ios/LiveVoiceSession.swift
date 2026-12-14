@@ -119,8 +119,7 @@ import PentacleVoiceCapture
       do {
         let status = try await self.http.request("/api/voice/v1/status", credential: configured)
         try self.check(epoch)
-        guard status["protocol"] as? Int == 1 else { throw LiveVoiceFailure.protocol_mismatch }
-        guard status["enabled"] as? Bool == true, status["ready"] as? Bool == true else { throw LiveVoiceFailure.server_not_ready }
+        try LiveVoiceValidation.requireReady(status)
         let allowed = await self.permission()
         try self.check(epoch)
         guard allowed else { throw LiveVoiceFailure.microphone_denied }
@@ -251,8 +250,7 @@ import PentacleVoiceCapture
         do {
           let status = try await self.http.request("/api/voice/v1/sessions/" + id, credential: credential)
           try self.check(epoch)
-          guard status["session_id"] as? String == id,
-            status["conversation_id"] as? String == self.conversationID else { throw LiveVoiceFailure.protocol_mismatch }
+          try LiveVoiceValidation.requireSession(status, id: id, conversation: self.conversationID)
           if let expiry = status["expires_at"] as? String, let date = LiveVoiceValidation.parseDate(expiry), date <= Date() {
             self.end(.closed); return
           }
@@ -289,7 +287,7 @@ import PentacleVoiceCapture
         guard let self else { return }
         let result = try await self.http.request("/api/voice/v1/sessions/" + id + "/stop-speaking", method: "POST", body: ["request_id": UUID().uuidString.lowercased()], credential: credential)
         guard self.policy.current(epoch) else { return }
-        guard let serverEpoch = result["playback_epoch"] as? Int, serverEpoch >= 0 else { throw LiveVoiceFailure.protocol_mismatch }
+        let serverEpoch = try LiveVoiceValidation.stopEpoch(result)
         if self.playback.acknowledge(generation: control, epoch: serverEpoch) {
           self.speakers.forEach { $0.isEnabled = !self.playback.suppressed }
         }

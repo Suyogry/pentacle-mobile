@@ -56,8 +56,28 @@ try exerciseVoiceHTTPBoundary()
 exerciseVoiceContinuationOwnership()
 exerciseVoicePlaybackAndTermination()
 exerciseInterruptedCaptureLease()
-if CommandLine.arguments.count > 1 {
-  let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
+// The home server's native contract: the checked-in synthetic capture, then
+// an optional live session answer.
+let contract = try JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))) as! [String: Any]
+func part(_ key: String) -> [String: Any] { contract[key] as! [String: Any] }
+let known: Set<String> = ["session.created", "session.updated", "input_audio_buffer.speech_started", "output_audio_buffer.started",
+  "output_audio_buffer.stopped", "output_audio_buffer.cleared", "response.created", "error",
+  "conversation.item.input_audio_transcription.completed", "response.output_text.done"]
+require((try? LiveVoiceValidation.requireReady(part("status"))) != nil, "server status ready")
+require(LiveVoiceValidation.sessionAnswer(part("session")), "server session answer")
+let contractSession = part("session")["session_id"] as! String, contractConversation = part("session")["conversation_id"] as! String
+require((try? LiveVoiceValidation.requireSession(part("read"), id: contractSession, conversation: contractConversation)) != nil, "server session read")
+require((try? LiveVoiceValidation.requireSession(part("read"), id: contractSession, conversation: UUID().uuidString)) == nil, "other conversation refused")
+require(LiveVoicePolicy.terminalServerState(part("read")["state"] as? String) == nil, "live session not terminal")
+require(LiveVoicePolicy.terminalServerState(part("read_after_close")["state"] as? String) == .closed, "closed session terminal")
+require((try? LiveVoiceValidation.stopEpoch(part("stop"))) != nil, "stop acknowledgement epoch")
+require((try? LiveVoiceValidation.stopEpoch([:])) == nil, "missing stop epoch refused")
+let metadata = (part("response_created")["response"] as? [String: Any])?["metadata"] as? [String: Any]
+require(Int(metadata?["voice_playback_epoch"] as? String ?? "") != nil, "response playback epoch")
+require((contract["event_types"] as! [String]).allSatisfy { known.contains($0) }, "every server event type is known")
+print("LIVE_VOICE_SERVER_CONTRACT_PASS")
+if CommandLine.arguments.count > 2 {
+  let data = try Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[2]))
   let value = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
   require(LiveVoiceValidation.sessionAnswer(value), "server session fixture compatible")
   print("LIVE_VOICE_SERVER_FIXTURE_PASS")
@@ -77,7 +97,8 @@ try {
   const build = spawnSync('swiftc', [...sources, '-o', binary], { encoding: 'utf8', timeout: 90000 });
   if (build.status !== 0) throw new Error(`Swift policy compilation failed: ${build.stderr || build.error}`);
   const fixture = process.env.PENTACLE_VOICE_SESSION_FIXTURE;
-  const run = spawnSync(binary, fixture ? [path.resolve(fixture)] : [], { encoding: 'utf8', timeout: 10000 });
+  const contract = path.join(root, 'modules/pentacle-live-voice/tests/server_contract.json');
+  const run = spawnSync(binary, [contract, ...(fixture ? [path.resolve(fixture)] : [])], { encoding: 'utf8', timeout: 10000 });
   if (run.status !== 0) throw new Error(`Swift policy execution failed: ${run.stderr || run.error}`);
   process.stdout.write(run.stdout);
 } finally { fs.rmSync(temp, { recursive: true, force: true }); }
