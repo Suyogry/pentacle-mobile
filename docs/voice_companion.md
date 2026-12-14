@@ -83,6 +83,12 @@ selecting it opens the voice-control template. Query answers are spoken, not
 displayed on the car screen. On iOS 27, the template also offers Mute and End.
 Earlier supported systems use the server's spoken conversation controls.
 
+**In a car without the CarPlay entitlement**, start the conversation on the
+phone before driving and lock it. The live audio session allows Bluetooth
+hands-free, so a car connected over Bluetooth or CarPlay carries the microphone
+and the speech; there is no car-screen control. Connecting the car during a
+conversation keeps it going; losing the current audio device ends it, as below.
+
 Mute disables the phone's outgoing microphone track. Stop speaking suppresses
 playback and asks the server to cancel/clear only the spoken response. End closes
 WebRTC and the provider session; it does not cancel work already accepted by the

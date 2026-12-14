@@ -175,6 +175,9 @@ import PentacleVoiceCapture
       }
     }
   }
+  /// Hands-free Bluetooth (a car kit, including a car over CarPlay without the
+  /// CarPlay voice entitlement) carries both the microphone and the speech.
+  static let carAudio: AVAudioSession.CategoryOptions = [.allowBluetoothHFP]
   private func preparePeer(epoch: Int) throws {
     try check(epoch)
     if factory == nil { RTCInitializeSSL(); factory = RTCPeerConnectionFactory() }
@@ -186,12 +189,12 @@ import PentacleVoiceCapture
     let audioConfiguration = RTCAudioSessionConfiguration.webRTC()
     audioConfiguration.category = AVAudioSession.Category.playAndRecord.rawValue
     audioConfiguration.mode = AVAudioSession.Mode.default.rawValue
-    audioConfiguration.categoryOptions = []
+    audioConfiguration.categoryOptions = Self.carAudio
     RTCAudioSessionConfiguration.setWebRTC(audioConfiguration)
     rtcAudio.lockForConfiguration(); defer { rtcAudio.unlockForConfiguration() }
     do {
-      try rtcAudio.setCategory(AVAudioSession.Category.playAndRecord.rawValue, with: [])
-      try rtcAudio.setMode(AVAudioSession.Mode.default.rawValue)
+      try rtcAudio.setCategory(.playAndRecord, with: Self.carAudio)
+      try rtcAudio.setMode(.default)
       try rtcAudio.setActive(true); audioActive = true
     } catch { throw LiveVoiceFailure.audio_failed }
     let config = RTCConfiguration(); config.sdpSemantics = .unifiedPlan
