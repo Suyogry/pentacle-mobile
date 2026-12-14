@@ -156,3 +156,17 @@ test('runtime host discovery tolerates partial frames, deduplicates, and uses th
     })).toEqual(['hostc', 'hosta']);
   });
 });
+
+test('an assistant served from a configured machine host keeps that machine spawnable', () => {
+  const { isIdentityHost, getHostMachineName, getChatMachineName } = require('../src/config/local');
+  const theme = { label: 'Server', color: '#4da3ff', accent: '#4da3ff', surface: '#0c1827', border: '#2f6ca5', header: '#102a4a', sigil: 'mage' };
+  withExpoConfig({ hosts: { local: theme }, hostOrder: ['local'], features: { assistantStreamId: 'local:assistant' } }, () => {
+    expect(isIdentityHost('local')).toBe(false);
+    expect(getHostMachineName('local')).toBe('hostc');
+    expect(getChatMachineName('local', 'assistant_composite')).toBe('hosta');
+  });
+  withExpoConfig({ hosts: { local: theme }, hostOrder: ['local'], features: { assistantStreamId: 'home:assistant' } }, () => {
+    expect(isIdentityHost('home')).toBe(true);
+    expect(getHostMachineName('home')).toBe('hosta');
+  });
+});

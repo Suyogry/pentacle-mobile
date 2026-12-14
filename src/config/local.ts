@@ -147,8 +147,11 @@ const SIGIL_TO_MACHINE: Record<MachineSigilKind, MachineName> = (
 // getHostMachineName's neutral fallback below).
 const IDENTITY_MACHINE: MachineName = 'hosta';
 
+// A daemon may serve the assistant from a real machine (e.g. `local:assistant`). A host the build
+// configures as a machine stays a machine: hiding it would remove the only spawnable host.
 function assistantIdentityHost() {
-  return normalizePentacleHost(getAssistantStreamId().split(':')[0]);
+  const host = normalizePentacleHost(getAssistantStreamId().split(':')[0]);
+  return host && Object.keys(configuredHosts()).some((key) => normalizePentacleHost(key) === host) ? '' : host;
 }
 
 // True for a host id that names the canonical assistant IDENTITY rather than a
