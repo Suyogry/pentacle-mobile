@@ -28,8 +28,11 @@ function validateConfig(config: PentacleConfig): PentacleConfig {
     },
   } as PentacleConfig;
   requireString(normalized.backend?.wsUrl, 'backend.wsUrl');
-  if (normalized.apple.pushEnvironment && !['development','production'].includes(normalized.apple.pushEnvironment)) {
-    throw new Error('apple.pushEnvironment must match a development or production APNs entitlement.');
+  if (normalized.apple.pushEnvironment && !['development','production','none'].includes(normalized.apple.pushEnvironment)) {
+    throw new Error('apple.pushEnvironment must match a development or production APNs entitlement, or be none.');
+  }
+  if (normalized.apple.pushEnvironment === 'none' && productionBuild()) {
+    throw new Error('apple.pushEnvironment none is for personal builds only.');
   }
   if (!normalized.hosts || typeof normalized.hosts !== 'object' || Array.isArray(normalized.hosts)) {
     throw new Error('pentacle.config.local.ts must define hosts.');
@@ -113,6 +116,7 @@ export default function defineConfig(_context: ConfigContext): ExpoConfig {
   if (config.features?.carPlayVoice === true && config.features?.voiceCompanion !== true) {
     throw new Error('features.carPlayVoice requires features.voiceCompanion.');
   }
+  const push = config.apple.pushEnvironment !== 'none';
   const buildNumber = computeBuildNumber();
   const harnessBuild = process.env.EXPO_PUBLIC_HARNESS === '1';
   const effectiveWsUrl = process.env.EXPO_PUBLIC_PENTACLE_WS_URL || config.backend.wsUrl;
@@ -135,7 +139,8 @@ export default function defineConfig(_context: ConfigContext): ExpoConfig {
       supportsTablet: true,
       bundleIdentifier: harnessBuild ? `${config.apple.bundleId}.harness` : config.apple.bundleId,
       buildNumber,
-      entitlements: {'aps-environment': config.apple.pushEnvironment || 'development',
+      // A free personal team cannot sign APNs: 'none' builds without push.
+      entitlements: {...(push ? {'aps-environment': config.apple.pushEnvironment || 'development'} : {}),
         ...(config.features?.carPlayVoice === true ? { 'com.apple.developer.carplay-voice-based-conversation': true } : {})},
       infoPlist: {
         PentacleVoiceCompanionEnabled: config.features?.voiceCompanion === true,
@@ -169,7 +174,7 @@ export default function defineConfig(_context: ConfigContext): ExpoConfig {
       'expo-updates',
       ['expo-secure-store', { configureAndroidBackup: true }],
       ['expo-local-authentication', { faceIDPermission: 'Pentacle uses Face ID to secure access to live machine sessions.' }],
-      ['expo-notifications', { icon: './assets/images/icon.png', color: '#2d7a61' }],
+      ...(push ? [['expo-notifications', { icon: './assets/images/icon.png', color: '#2d7a61' }] as [string, unknown]] : []),
       ['expo-image-picker', {
         photosPermission: 'Pentacle uses your photo library so you can attach photos to a chat message.',
         cameraPermission: 'Pentacle uses the camera so you can take a photo to attach photos to a chat message.',

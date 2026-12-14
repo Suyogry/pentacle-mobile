@@ -12,6 +12,10 @@ keep intentional native changes in config plugins before using --clean.
 For an iPhone, set your own bundle identifier and signing team in Xcode, enable
 Developer Mode on the paired device, then run
 npx expo run:ios --configuration Release --device.
+A free Apple personal team cannot sign push notifications: for such a personal
+build, set `apple.pushEnvironment: 'none'` in the local config. The app is then
+built without the APNs entitlement and never asks for notification permission.
+Its signing lasts 7 days; rebuild to renew it. Production builds refuse `none`.
 For production builds set PENTACLE_PROD_BUILD=1 and a positive
 PENTACLE_BUILD_NUMBER; see [Versioning](VERSIONING.md).
 

@@ -257,6 +257,8 @@ async function registerForPushNotifications(devicePushToken?: DevicePushToken): 
   // reinstall is the harness's standard reset), so suppressing it in
   // harness builds is the right scope.
   if (process.env.EXPO_PUBLIC_HARNESS === '1' || !Notifications) return null;
+  // A personal build signed without APNs (apple.pushEnvironment 'none') has no push.
+  if (Constants.expoConfig?.extra?.pushEnvironment === 'none') return null;
   const { status: existingStatus } = await Notifications.getPermissionsAsync();
   let finalStatus = existingStatus;
 

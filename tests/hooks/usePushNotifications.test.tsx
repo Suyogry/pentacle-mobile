@@ -92,6 +92,18 @@ test('registers a granted push token with the stream server', async () => {
   }));
 });
 
+test('a build without push never asks for permission or registers', async () => {
+  require('expo-constants').default.expoConfig.extra.pushEnvironment = 'none';
+  (Notifications.getPermissionsAsync as jest.Mock).mockClear(); (Notifications.requestPermissionsAsync as jest.Mock).mockClear();
+  mockRegisterPushToken.mockClear();
+  const { result } = renderHook(() => usePushNotifications());
+  await new Promise(resolve => setTimeout(resolve, 50));
+  expect(Notifications.getPermissionsAsync).not.toHaveBeenCalled();
+  expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  expect(mockRegisterPushToken).not.toHaveBeenCalled();
+  expect(result.current.error).toBeNull();
+});
+
 test('does not register or throw when permission is denied', async () => {
   (Notifications.getPermissionsAsync as jest.Mock).mockResolvedValue({ status: 'denied' });
   (Notifications.requestPermissionsAsync as jest.Mock).mockResolvedValue({ status: 'denied' });

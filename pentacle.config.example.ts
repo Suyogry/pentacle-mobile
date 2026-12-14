@@ -19,7 +19,8 @@ export type PentacleConfig = {
     expoOwner: string;
     easProjectId: string;
     // Must match the app's signed aps-environment entitlement.
-    pushEnvironment?: 'development' | 'production';
+    // 'none' builds without push, for a free Apple personal team.
+    pushEnvironment?: 'development' | 'production' | 'none';
   };
   backend: {
     wsUrl: string;
