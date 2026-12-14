@@ -170,6 +170,7 @@ export default function defineConfig(_context: ConfigContext): ExpoConfig {
       // launch options first, then defer the bound factory to the scene.
       ['./plugins/withSceneLifecycle', { carPlayVoice: config.features?.carPlayVoice === true }],
       './plugins/withHarnessLaunchUrl',
+      ...(push ? [] : ['./plugins/withoutPush']),
       'expo-router',
       'expo-updates',
       ['expo-secure-store', { configureAndroidBackup: true }],

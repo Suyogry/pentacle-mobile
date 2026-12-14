@@ -19,6 +19,7 @@ test('push stays on by default with a development entitlement', () => {
   const config = build();
   expect(config.ios?.entitlements?.['aps-environment']).toBe('development');
   expect(notifications(config.plugins)).toHaveLength(1);
+  expect(config.plugins).not.toContain('./plugins/withoutPush');
   expect(config.extra?.pushEnvironment).toBe('development');
 });
 test('a personal build without push has no APNs entitlement or notifications plugin', () => {
@@ -26,9 +27,18 @@ test('a personal build without push has no APNs entitlement or notifications plu
   const config = build();
   expect(config.ios?.entitlements).not.toHaveProperty('aps-environment');
   expect(notifications(config.plugins)).toHaveLength(0);
+  expect(config.plugins).toContain('./plugins/withoutPush');
   expect(config.extra?.pushEnvironment).toBe('none');
 });
 test('an unknown push environment is refused', () => {
   mockPush = 'staging';
   expect(build).toThrow('apple.pushEnvironment');
+});
+
+test('the push removal plugin deletes the APNs entitlement Expo adds by default', async () => {
+  const { withoutPush, mods } = { withoutPush: require('../plugins/withoutPush'), mods: {} as any };
+  const config = withoutPush({ name: 'x', slug: 'x', mods });
+  const result = await config.mods.ios.entitlements({ modResults: { 'aps-environment': 'development', other: true },
+    modRequest: { nextMod: (c: any) => c, platform: 'ios', modName: 'entitlements' } });
+  expect(result.modResults).toEqual({ other: true });
 });
