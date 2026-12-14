@@ -171,6 +171,8 @@ export default function SettingsScreen() {
           }}
         />
 
+        <LiveVoiceSettings />
+
         <AppVersionRow version={appIdentity.version} buildNumber={appIdentity.buildNumber} />
 
         <Pressable
