@@ -6558,10 +6558,19 @@ export function sendQueuedNow(streamId: string, optimisticId: string): Promise<I
   if (!canSendQueuedNow(streamId, optimisticId)) return Promise.resolve(COALESCED_INTERRUPT);
   return interruptSend(streamId);
 }
+// Stop on an assistant composite reaches its bound seat only on a daemon that
+// advertises it; older daemons have no pane to interrupt.
+function compositeInterruptible(session: { capabilities?: unknown }): boolean {
+  const capabilities = session.capabilities as Record<string, unknown> | undefined;
+  return capabilities?.interrupt_v1 === true;
+}
 export function interruptSend(streamId: string): Promise<InterruptSendResult> {
   pruneComposerInterrupts();
   const session = state.sessions.find(item => item.stream_id === streamId);
-  if (!session || (session as { status?: string }).status === 'closed' || session.session_kind === 'assistant_composite') return Promise.reject(new Error('No agent session for interrupt'));
+  if (!session || (session as { status?: string }).status === 'closed'
+      || (session.session_kind === 'assistant_composite' && !compositeInterruptible(session as { capabilities?: unknown }))) {
+    return Promise.reject(new Error('No agent session for interrupt'));
+  }
   const generation = session.session_generation;
   const turn = composerTurnIdentity(streamId);
   const prior = composerInterrupts.get(streamId);

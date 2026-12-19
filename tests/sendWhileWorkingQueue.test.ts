@@ -819,3 +819,38 @@ test('provable pre-dispatch offline rejection permits one deliberate retry witho
   const attempt = env.stream.sendQueuedNow(STREAM_ID, row.id); interruptReply(env); await attempt;
   expect(sentFrames(env.socket, 'send.interrupt')).toHaveLength(1); env.unsubscribe();
 });
+
+test('Stop on an assistant composite sends one interrupt only when the daemon advertises interrupt_v1', async () => {
+  const { stream, socket, unsubscribe } = bootStream();
+  const COMPOSITE = 'hostc:assistant';
+  const composite = (capabilities: Record<string, boolean>) => ({
+    ...session(COMPOSITE, { provider: 'composite', session_generation: 'cg1' }),
+    session_kind: 'assistant_composite', visibility: 'visible', capabilities,
+  }) as unknown as PentacleSessionSummary;
+  socket.message({ type: 'session.inventory', sessions: [session(STREAM_ID), composite({ pane: false })] });
+  await expect(stream.interruptSend(COMPOSITE)).rejects.toThrow('No agent session for interrupt');
+  expect(sentFrames(socket, 'send.interrupt')).toHaveLength(0);
+  socket.message({ type: 'session.inventory', sessions: [session(STREAM_ID), composite({ pane: false, interrupt_v1: true })] });
+  const pending = stream.interruptSend(COMPOSITE);
+  const frames = sentFrames(socket, 'send.interrupt');
+  expect(frames).toHaveLength(1);
+  expect(frames[0]).toMatchObject({ host: 'hostc', session_name: 'assistant', expected_session_generation: 'cg1' });
+  socket.message({ type: 'send.interrupt.ok', request_id: frames[0].request_id, interrupted: true, landed: false,
+    confirm: 'interrupt_unconfirmed', coalesced: false, seat_stream_id: 'hostc:v2-seat' });
+  await expect(pending).resolves.toMatchObject({ interrupted: true, confirm: 'interrupt_unconfirmed' });
+  unsubscribe();
+});
+
+test('Stop on a composite without a generation sends no expected generation', async () => {
+  const { stream, socket, unsubscribe } = bootStream();
+  const COMPOSITE = 'hostc:assistant';
+  const row = { ...session(COMPOSITE, { provider: 'composite' }), session_kind: 'assistant_composite', visibility: 'visible',
+    capabilities: { pane: false, interrupt_v1: true } } as unknown as PentacleSessionSummary;
+  delete (row as { session_generation?: string }).session_generation;
+  socket.message({ type: 'session.inventory', sessions: [session(STREAM_ID), row] });
+  void stream.interruptSend(COMPOSITE).catch(() => undefined);
+  const frames = sentFrames(socket, 'send.interrupt');
+  expect(frames).toHaveLength(1);
+  expect('expected_session_generation' in frames[0]).toBe(false);
+  unsubscribe();
+});
